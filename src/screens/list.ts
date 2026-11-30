@@ -16,6 +16,7 @@ const FAMILY_ORDER = [
   "Length Transfer",
   "Length Ratio Estimation",
   "Angle",
+  "Value Perception",
   "Intersection",
   "Flat Shapes",
   "Solids",

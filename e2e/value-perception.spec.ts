@@ -1,0 +1,240 @@
+/** Value Perception selection, reveal, repetition, and persisted progress. */
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { srgbLightness, type Srgb } from "../src/geometry/oklab";
+import type { ProgressStore } from "../src/storage/progress";
+
+const PATCH_NAMES = ["A", "B", "C", "D"];
+
+async function setRepeatDelay(page: Page, autoRepeatDelayMs: null | 1500) {
+  await page.addInitScript((delay) => {
+    const key = "draftsman-eye.settings.v1";
+    if (localStorage.getItem(key) === null) {
+      localStorage.setItem(key, JSON.stringify({ autoRepeatDelayMs: delay }));
+    }
+  }, autoRepeatDelayMs);
+}
+
+async function savedProgress(page: Page): Promise<ProgressStore> {
+  const raw = await page.evaluate(() =>
+    localStorage.getItem("draftsman-eye.progress.v10"),
+  );
+  if (!raw) throw new Error("Expected persisted progress");
+  return JSON.parse(raw) as ProgressStore;
+}
+
+async function swatchLightness(swatch: Locator): Promise<number> {
+  const fill = await swatch.getAttribute("fill");
+  const rgb = fill?.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+  if (!rgb) throw new Error(`Expected an sRGB swatch, got ${fill}`);
+  const channels: Srgb = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  return srgbLightness(channels);
+}
+
+for (const [variant, id] of [
+  ["Grayscale", "value-comparison-grayscale"],
+  ["Color", "value-comparison-color"],
+] as const) {
+  test(`compares ${variant.toLowerCase()} patches, repeats, and persists accuracy`, async ({
+    page,
+  }) => {
+    await setRepeatDelay(page, null);
+    await page.goto("/");
+    await page.getByRole("button", { name: /Value Perception/ }).click();
+    const card = page.getByRole("article").filter({
+      has: page.getByRole("heading", {
+        name: `Value Comparison — ${variant}`,
+      }),
+    });
+    await card.getByRole("button", { name: "Practice" }).click();
+    await expect(page).toHaveURL(`/exercise/${id}`);
+    const patches = page.getByRole("group", { name: "Patches" });
+    const [left, right] = await Promise.all(
+      [0, 1].map((index) =>
+        swatchLightness(patches.locator("rect").nth(index)),
+      ),
+    );
+    const correct = left > right ? 0 : 1;
+    const darker = patches.getByRole("button", {
+      name: `Patch ${PATCH_NAMES[1 - correct]}`,
+    });
+    await darker.click();
+    const feedback = page.getByTestId("value-feedback");
+    await expect(feedback).toContainText(
+      `Score 0.0 · Incorrect · Patch ${PATCH_NAMES[correct]} is lighter`,
+    );
+    await expect(feedback).toContainText(
+      `${(100 * Math.abs(left - right)).toFixed(1)} OKLab L points`,
+    );
+    await expect(
+      patches.getByRole("button", { name: /Lighter/ }),
+    ).toBeDisabled();
+
+    await page.getByRole("button", { name: "Again" }).click();
+    await expect(feedback).toBeHidden();
+    await expect(
+      patches.getByRole("button", { name: "Patch A", exact: true }),
+    ).toBeFocused();
+    const [nextLeft, nextRight] = await Promise.all(
+      [0, 1].map((index) =>
+        swatchLightness(patches.locator("rect").nth(index)),
+      ),
+    );
+    const lighter = patches.getByRole("button", {
+      name: `Patch ${nextLeft > nextRight ? "A" : "B"}`,
+    });
+    await lighter.press("Space");
+    await expect(feedback).toContainText("Score 100.0 · Correct");
+
+    const progress = await savedProgress(page);
+    expect(progress.aggregates[id]).toMatchObject({ attempts: 2, ema: 35 });
+    const buckets = Object.values(
+      progress.dimensions.valueComparisonBuckets?.[id] ?? {},
+    );
+    expect(buckets.reduce((sum, bucket) => sum + bucket.attempts, 0)).toBe(2);
+    expect(buckets.reduce((sum, bucket) => sum + bucket.correct, 0)).toBe(1);
+
+    await page.reload();
+    await page.getByText("Practice statistics").click();
+    for (const [difficulty, bucket] of Object.entries(
+      progress.dimensions.valueComparisonBuckets?.[id] ?? {},
+    )) {
+      const label = difficulty[0].toUpperCase() + difficulty.slice(1);
+      await expect(
+        page.getByText(
+          `${label}: ${Math.round((100 * bucket.correct) / bucket.attempts)}% (${bucket.correct}/${bucket.attempts})`,
+        ),
+      ).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Back to List" }).click();
+    await expect(card).toContainText("35.0");
+  });
+}
+
+test("matches the nearest neutral using the keyboard and persists signed bias", async ({
+  page,
+}) => {
+  await setRepeatDelay(page, null);
+  await page.goto("/exercise/value-matching");
+
+  const scale = page.getByRole("group", { name: /Neutral grayscale/ });
+  await expect(scale.getByRole("button")).toHaveCount(9);
+  const target = await swatchLightness(page.locator(".value-target rect"));
+  const steps = await Promise.all(
+    Array.from({ length: 9 }, (_, index) =>
+      swatchLightness(scale.locator("rect").nth(index)),
+    ),
+  );
+  const closest = steps.reduce(
+    (best, step, index) =>
+      Math.abs(step - target) < Math.abs(steps[best] - target) ? index : best,
+    0,
+  );
+  const error = closest < 8 ? 1 : -2;
+  const direction = error > 0 ? "too light" : "too dark";
+  const signed = error > 0 ? `+${error}` : String(error);
+  const chosen = closest + error + 1;
+  await scale
+    .getByRole("button", { name: `Gray step ${chosen}`, exact: true })
+    .press("Enter");
+  await expect(page.getByTestId("value-feedback")).toContainText(
+    `Closest gray ${closest + 1} · Your choice ${chosen} · Error ${signed} steps (${direction})`,
+  );
+  await expect(
+    scale.getByRole("button", { name: `Gray step ${closest + 1}, Match` }),
+  ).toBeDisabled();
+  await expect(
+    scale.getByRole("button", { name: `Gray step ${chosen}, Your pick` }),
+  ).toBeDisabled();
+  const progress = await savedProgress(page);
+  expect(progress.aggregates["value-matching"]?.attempts).toBe(1);
+  expect(progress.attempts.at(-1)?.signedError).toBe(error);
+
+  await page.getByRole("button", { name: "Again" }).click();
+  await expect(
+    scale.getByRole("button", { name: "Gray step 1" }),
+  ).toBeEnabled();
+  await page.reload();
+  await page.getByText("Practice statistics").click();
+  await expect(
+    page.getByText(`Mean signed error: ${signed} steps (${direction})`),
+  ).toBeVisible();
+  await expect(
+    page.getByText(`Mean absolute error: ${Math.abs(error).toFixed(1)} steps`),
+  ).toBeVisible();
+});
+
+test.describe("touch ordering", () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
+
+  test("ranks patches by tap and records a curriculum attempt", async ({
+    page,
+  }) => {
+    await setRepeatDelay(page, null);
+    await page.goto("/curriculum");
+    await page.getByRole("button", { name: /Value Perception/ }).click();
+    const row = page
+      .locator(".curriculum-row")
+      .filter({ hasText: "Value Ordering" });
+    await row.getByRole("button", { name: "Value Ordering" }).tap();
+    const patches = page.getByRole("group", { name: "Patches" });
+    const lightness = await Promise.all(
+      PATCH_NAMES.map((_, index) =>
+        swatchLightness(patches.locator("rect").nth(index)),
+      ),
+    );
+    const correct = PATCH_NAMES.map((_, index) => index).sort(
+      (a, b) => lightness[b] - lightness[a],
+    );
+    const patch = (index: number) =>
+      patches.getByRole("button", {
+        name: new RegExp(`^Patch ${PATCH_NAMES[index]}`),
+      });
+
+    await patch(correct[0]).tap();
+    await expect(patch(correct[0])).toHaveAttribute("aria-pressed", "true");
+    await patch(correct[0]).tap();
+    await expect(patch(correct[0])).toHaveAttribute("aria-pressed", "false");
+    const answer = [correct[1], correct[0], correct[2], correct[3]];
+    for (const index of answer.slice(0, 3)) await patch(index).tap();
+    await expect(page.getByTestId("value-feedback")).toBeHidden();
+    await patch(answer[3]).tap();
+    await expect(page.getByTestId("value-feedback")).toContainText(
+      `Score 83.3 · Correct order ${correct.map((index) => PATCH_NAMES[index]).join(" → ")} · Incorrect pairs 1 of 6`,
+    );
+    await expect(patch(correct[0])).toHaveAccessibleName(/Yours 2 · Correct 1/);
+    await page.getByRole("button", { name: "Again" }).tap();
+    await expect(patches.getByRole("button", { pressed: false })).toHaveCount(
+      4,
+    );
+    await page.getByRole("button", { name: "Back to Curriculum" }).tap();
+    const executions = row.locator(".curriculum-stat").nth(1);
+    await expect(executions).toHaveText("1");
+
+    await page.reload();
+    await expect(executions).toHaveText("1");
+    const aggregate = (await savedProgress(page)).aggregates["value-ordering"];
+    expect(aggregate?.attempts).toBe(1);
+    expect(aggregate?.ema).toBeCloseTo((100 * 5) / 6);
+  });
+});
+
+test("pauses and resumes automatic repetition, then supports Auto Next", async ({
+  page,
+}) => {
+  await setRepeatDelay(page, 1500);
+  await page.clock.install();
+  await page.goto("/exercise/value-comparison-color");
+  await page.getByRole("button", { name: "Patch A" }).click();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.clock.runFor(2000);
+  await expect(page.getByTestId("value-feedback")).toBeVisible();
+  await page.getByRole("button", { name: "Resume" }).click();
+  await page.clock.runFor(1600);
+  await expect(page.getByTestId("value-feedback")).toBeHidden();
+  await page.getByRole("button", { name: "Patch A" }).click();
+  await page.getByRole("button", { name: "Auto Next" }).click();
+  await expect(page.getByText("Auto Drill", { exact: true })).toBeVisible();
+  expect(
+    (await savedProgress(page)).aggregates["value-comparison-color"]?.attempts,
+  ).toBe(2);
+});

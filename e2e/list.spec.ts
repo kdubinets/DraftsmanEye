@@ -213,11 +213,11 @@ test("home page lists drills and switches to curriculum presentation", async ({
       exact: true,
     }),
   ).toBeVisible();
-  await expect(page.getByText("New")).toHaveCount(114);
+  await expect(page.getByText("New")).toHaveCount(118);
   await expect(page.getByRole("button", { name: "Coming soon" })).toHaveCount(
     0,
   );
-  await expect(page.getByRole("button", { name: "Practice" })).toHaveCount(114);
+  await expect(page.getByRole("button", { name: "Practice" })).toHaveCount(118);
   await expect(
     page
       .getByRole("article")
@@ -255,6 +255,7 @@ test("home page groups drills and filters by family", async ({ page }) => {
     "Length Transfer",
     "Length Ratio Estimation",
     "Angle",
+    "Value Perception",
     "Intersection",
     "Flat Shapes",
     "Solids",
@@ -273,8 +274,8 @@ test("home page groups drills and filters by family", async ({ page }) => {
     page.getByRole("heading", { level: 3, name: "Line Through Two Points" }),
   ).toBeHidden();
 
-  await page.getByRole("button", { name: "All 114" }).click();
-  await expect(familyHeadings).toHaveCount(11);
+  await page.getByRole("button", { name: "All 118" }).click();
+  await expect(familyHeadings).toHaveCount(12);
 });
 
 test("large family subfilters combine and persist after returning to list", async ({

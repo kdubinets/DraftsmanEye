@@ -143,6 +143,16 @@ export const CURRICULUM_GROUPS: CurriculumGroup[] = [
     ],
   },
   {
+    id: "value-perception",
+    title: "Value Perception",
+    exerciseIds: [
+      "value-comparison-grayscale",
+      "value-comparison-color",
+      "value-matching",
+      "value-ordering",
+    ],
+  },
+  {
     id: "intersection",
     title: "Intersection",
     exerciseIds: ["intersection-random", "intersection-extrapolated"],

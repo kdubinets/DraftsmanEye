@@ -16,6 +16,7 @@ describe("curriculum config", () => {
       "Division",
       "Length",
       "Angle",
+      "Value Perception",
       "Intersection",
       "Figure Representation",
       "Straight Lines",

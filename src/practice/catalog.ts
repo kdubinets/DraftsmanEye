@@ -27,8 +27,10 @@ import {
   distanceBetween,
   radiansToDegrees,
 } from "../geometry/primitives";
+import type { ValueExerciseId } from "./valuePerception";
 
 export type ExerciseId =
+  | ValueExerciseId
   | "freehand-straight-line"
   | "freehand-circle"
   | "freehand-ellipse"
@@ -263,6 +265,12 @@ export type LengthRatioEstimateExerciseDefinition = ExerciseBase & {
   targetRelation: "aligned" | "cross" | "random";
 };
 
+export type ValueExerciseDefinition = ExerciseBase & {
+  id: ValueExerciseId;
+  implemented: true;
+  kind: "value-perception";
+};
+
 export const SOLID_EXERCISE_KINDS = [
   "solid-cube-2pt",
   "solid-box-2pt",
@@ -301,6 +309,7 @@ export type ExerciseDefinition =
   | FreehandExerciseDefinition
   | AngleEstimateExerciseDefinition
   | LengthRatioEstimateExerciseDefinition
+  | ValueExerciseDefinition
   | SolidExerciseDefinition
   | UnimplementedExerciseDefinition;
 
@@ -607,6 +616,38 @@ export const EXERCISES: ExerciseDefinition[] = [
     "random",
   ),
   ...lengthRatioEstimateExercises(),
+  {
+    id: "value-comparison-grayscale",
+    family: "Value Perception",
+    label: "Value Comparison — Grayscale",
+    description: "Choose the lighter of two gray patches.",
+    implemented: true,
+    kind: "value-perception",
+  },
+  {
+    id: "value-comparison-color",
+    family: "Value Perception",
+    label: "Value Comparison — Color",
+    description: "Choose the lighter of two colored patches.",
+    implemented: true,
+    kind: "value-perception",
+  },
+  {
+    id: "value-matching",
+    family: "Value Perception",
+    label: "Value Matching",
+    description: "Match a colored patch to one of nine neutral gray steps.",
+    implemented: true,
+    kind: "value-perception",
+  },
+  {
+    id: "value-ordering",
+    family: "Value Perception",
+    label: "Value Ordering",
+    description: "Rank four colored patches from lightest to darkest.",
+    implemented: true,
+    kind: "value-perception",
+  },
   angleConstructExercise(
     "angle-construct-horizontal",
     "Construct - Horizontal Base",

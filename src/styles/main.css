@@ -1816,6 +1816,98 @@ button {
   text-align: center;
 }
 
+.value-field {
+  display: grid;
+  justify-items: center;
+  gap: 1.25rem;
+  padding: clamp(0.75rem, 3vw, 2rem);
+  background: #e5e5e5;
+  color: #242424;
+}
+
+.value-choices {
+  display: grid;
+  width: 100%;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 8rem);
+  justify-content: center;
+  gap: clamp(0.45rem, 2vw, 1.25rem);
+}
+
+.value-scale {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(9, minmax(0, 4.5rem));
+  gap: clamp(0.35rem, 1vw, 0.75rem);
+}
+
+.value-choice,
+.value-target {
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.value-target {
+  width: min(100%, 8rem);
+}
+
+.value-choice {
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.value-choice:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.value-choice:disabled {
+  cursor: default;
+}
+
+.value-swatch {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  forced-color-adjust: none;
+}
+
+.value-choice-note {
+  min-height: 2.4em;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.value-stats-body {
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 720px) {
+  .value-stage .exercise-toolbar {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+
+  .value-stage .exercise-prompt {
+    flex: 1 0 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .value-scale {
+    grid-template-columns: repeat(3, minmax(0, 4.5rem));
+  }
+}
+
 .length-ratio-estimate-stage {
   gap: 1rem;
 }

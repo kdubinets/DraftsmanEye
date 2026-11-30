@@ -20,6 +20,8 @@ import {
   getStoredProgress,
   updateStoredProgress,
   filterStaleAggregates,
+  valueComparisonBucket,
+  valueMatchingTotals,
   _resetProgressCache,
 } from "./progress";
 
@@ -775,6 +777,82 @@ describe("updateStoredProgress", () => {
     expect(
       result.dimensions.transferAngleBuckets["copy-random-random"],
     ).toBeUndefined();
+  });
+});
+
+describe("Value Perception progress", () => {
+  it("counts misses and keeps difficulty buckets separate by comparison variant", () => {
+    const first = updateStoredProgress("value-comparison-color", 0, 0, {
+      valueDifficulty: "hard",
+    });
+    updateStoredProgress("value-comparison-color", 100, 0, {
+      valueDifficulty: "hard",
+    });
+    updateStoredProgress("value-comparison-color", 100, 0, {
+      valueDifficulty: "easy",
+    });
+    updateStoredProgress("value-comparison-grayscale", 100, 0, {
+      valueDifficulty: "hard",
+    });
+    expect(
+      valueComparisonBucket(first, "value-comparison-color", "hard"),
+    ).toEqual({ attempts: 1, correct: 0 });
+
+    _resetProgressCache();
+    const saved = getStoredProgress();
+    expect(
+      valueComparisonBucket(saved, "value-comparison-color", "hard"),
+    ).toEqual({ attempts: 2, correct: 1 });
+    expect(
+      valueComparisonBucket(saved, "value-comparison-color", "easy"),
+    ).toEqual({ attempts: 1, correct: 1 });
+    expect(
+      valueComparisonBucket(saved, "value-comparison-grayscale", "hard"),
+    ).toEqual({ attempts: 1, correct: 1 });
+  });
+
+  it("retains matching bias and absolute error after raw attempts age out", () => {
+    updateStoredProgress("value-matching", 50, -4);
+    updateStoredProgress("value-matching", 75, 2);
+    for (let i = 0; i < 500; i++)
+      updateStoredProgress("value-ordering", 100, 0);
+
+    _resetProgressCache();
+    const saved = getStoredProgress();
+    expect(
+      saved.attempts.every(({ exerciseId }) => exerciseId === "value-ordering"),
+    ).toBe(true);
+    expect(valueMatchingTotals(saved)).toEqual({
+      attempts: 2,
+      signedSteps: -2,
+      absoluteSteps: 6,
+    });
+    expect(
+      valueMatchingTotals(
+        filterStaleAggregates(saved, new Set(["value-ordering"])),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("ignores malformed optional value statistics while retaining other progress", () => {
+    const original = updateStoredProgress("freehand-circle", 80, 0);
+    store[STORAGE_KEY] = JSON.stringify({
+      ...original,
+      dimensions: {
+        ...original.dimensions,
+        valueComparisonBuckets: {
+          "value-comparison-color": { hard: { attempts: 1, correct: 2 } },
+        },
+        valueMatching: { attempts: 3, signedSteps: 4, absoluteSteps: 2 },
+      },
+    });
+    _resetProgressCache();
+    const saved = getStoredProgress();
+    expect(saved.aggregates["freehand-circle"]?.ema).toBe(80);
+    expect(
+      valueComparisonBucket(saved, "value-comparison-color", "hard"),
+    ).toBeUndefined();
+    expect(valueMatchingTotals(saved)).toBeUndefined();
   });
 });
 

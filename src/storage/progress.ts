@@ -8,6 +8,15 @@
  * v1 data (key draftsman-eye.progress.v1) is silently abandoned on first load.
  */
 import type { ExerciseId } from "../practice/catalog";
+import type { ValueDifficulty } from "../practice/valuePerception";
+
+type ValueComparisonId = Extract<ExerciseId, `value-comparison-${string}`>;
+type ValueComparisonBucket = { attempts: number; correct: number };
+type ValueMatchingTotals = {
+  attempts: number;
+  signedSteps: number;
+  absoluteSteps: number;
+};
 
 export type ProgressAttemptMetadata = {
   lineAngleDegrees?: number;
@@ -36,12 +45,13 @@ export type ProgressAttemptMetadata = {
   transferLengthBucket?: number;
   transferAngleDegrees?: number;
   transferAngleBucket?: number;
+  valueDifficulty?: ValueDifficulty;
 };
 
 export type AttemptRecord = {
   exerciseId: ExerciseId;
   score: number; // 0..100
-  signedError: number; // signed pixel error; 0 for exercise families with no directional concept
+  signedError: number; // In the drill's units; 0 when direction is irrelevant.
   timestamp: number; // Date.now()
   metadata?: ProgressAttemptMetadata;
 };
@@ -92,6 +102,13 @@ export type ProgressDimensions = {
   transferAngleBuckets: Partial<
     Record<ExerciseId, Partial<Record<string, ExerciseAggregate>>>
   >;
+  valueComparisonBuckets?: Partial<
+    Record<
+      ValueComparisonId,
+      Partial<Record<ValueDifficulty, ValueComparisonBucket>>
+    >
+  >;
+  valueMatching?: ValueMatchingTotals;
 };
 
 export type ProgressStore = {
@@ -196,13 +213,46 @@ export function updateStoredProgress(
     score,
     record.timestamp,
   );
-  const dimensions = updateDimensions(
+  let dimensions = updateDimensions(
     store.dimensions,
     exerciseId,
     score,
     record.timestamp,
     metadata,
   );
+  // Keep the counts and bias available after raw attempts age out.
+  if (
+    (exerciseId === "value-comparison-grayscale" ||
+      exerciseId === "value-comparison-color") &&
+    metadata?.valueDifficulty !== undefined
+  ) {
+    const difficulty = metadata.valueDifficulty;
+    const bucket = valueComparisonBucket(store, exerciseId, difficulty);
+    dimensions = {
+      ...dimensions,
+      valueComparisonBuckets: {
+        ...dimensions.valueComparisonBuckets,
+        [exerciseId]: {
+          ...dimensions.valueComparisonBuckets?.[exerciseId],
+          [difficulty]: {
+            attempts: (bucket?.attempts ?? 0) + 1,
+            correct: (bucket?.correct ?? 0) + Number(score === 100),
+          },
+        },
+      },
+    };
+  }
+  if (exerciseId === "value-matching") {
+    const totals = valueMatchingTotals(store);
+    dimensions = {
+      ...dimensions,
+      valueMatching: {
+        attempts: (totals?.attempts ?? 0) + 1,
+        signedSteps: (totals?.signedSteps ?? 0) + signedError,
+        absoluteSteps: (totals?.absoluteSteps ?? 0) + Math.abs(signedError),
+      },
+    };
+  }
 
   const next: ProgressStore = {
     version: 10,
@@ -220,6 +270,50 @@ export function updateStoredProgress(
   }
 
   return next;
+}
+
+export function valueComparisonBucket(
+  store: ProgressStore,
+  exerciseId: ExerciseId,
+  difficulty: ValueDifficulty,
+): ValueComparisonBucket | undefined {
+  if (
+    exerciseId !== "value-comparison-grayscale" &&
+    exerciseId !== "value-comparison-color"
+  ) {
+    return undefined;
+  }
+  const bucket =
+    store.dimensions.valueComparisonBuckets?.[exerciseId]?.[difficulty];
+  if (
+    bucket &&
+    Number.isSafeInteger(bucket.attempts) &&
+    Number.isSafeInteger(bucket.correct) &&
+    bucket.attempts > 0 &&
+    bucket.correct >= 0 &&
+    bucket.correct <= bucket.attempts
+  ) {
+    return bucket;
+  }
+  return undefined;
+}
+
+export function valueMatchingTotals(
+  store: ProgressStore,
+): ValueMatchingTotals | undefined {
+  const totals = store.dimensions.valueMatching;
+  if (
+    totals &&
+    Number.isSafeInteger(totals.attempts) &&
+    Number.isSafeInteger(totals.signedSteps) &&
+    Number.isSafeInteger(totals.absoluteSteps) &&
+    totals.attempts > 0 &&
+    totals.absoluteSteps >= Math.abs(totals.signedSteps) &&
+    totals.absoluteSteps <= 8 * totals.attempts
+  ) {
+    return totals;
+  }
+  return undefined;
 }
 
 /**
@@ -350,6 +444,16 @@ export function filterStaleAggregates(
       transferAngleBuckets[id as ExerciseId] = buckets;
     }
   }
+  const valueComparisonBuckets: ProgressDimensions["valueComparisonBuckets"] =
+    {};
+  for (const id of [
+    "value-comparison-grayscale",
+    "value-comparison-color",
+  ] as const) {
+    if (knownIds.has(id) && store.dimensions.valueComparisonBuckets?.[id]) {
+      valueComparisonBuckets[id] = store.dimensions.valueComparisonBuckets[id];
+    }
+  }
   return {
     ...store,
     aggregates: filtered,
@@ -368,6 +472,10 @@ export function filterStaleAggregates(
       divisionDirectionBuckets,
       transferLengthBuckets,
       transferAngleBuckets,
+      valueComparisonBuckets,
+      valueMatching: knownIds.has("value-matching")
+        ? store.dimensions.valueMatching
+        : undefined,
     },
   };
 }
