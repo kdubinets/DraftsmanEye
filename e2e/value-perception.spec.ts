@@ -117,6 +117,14 @@ test("matches the nearest neutral using the keyboard and persists signed bias", 
   await page.goto("/exercise/value-matching");
 
   const scale = page.getByRole("group", { name: /Neutral grayscale/ });
+  const background = await page
+    .locator("html")
+    .evaluate((root) => getComputedStyle(root).backgroundColor);
+  expect(background).toBe("rgb(229, 229, 229)");
+  await expect(page.locator(".value-field")).toHaveCSS(
+    "background-color",
+    background,
+  );
   await expect(scale.getByRole("button")).toHaveCount(9);
   const target = await swatchLightness(page.locator(".value-target rect"));
   const steps = await Promise.all(
@@ -145,11 +153,20 @@ test("matches the nearest neutral using the keyboard and persists signed bias", 
   await expect(
     scale.getByRole("button", { name: `Gray step ${chosen}, Your pick` }),
   ).toBeDisabled();
+  const corrected = page
+    .locator(".value-target")
+    .filter({ hasText: "Your choice in color" });
+  await expect(corrected).toBeVisible();
+  expect(await swatchLightness(corrected.locator("rect"))).toBeCloseTo(
+    steps[chosen - 1],
+    2,
+  );
   const progress = await savedProgress(page);
   expect(progress.aggregates["value-matching"]?.attempts).toBe(1);
   expect(progress.attempts.at(-1)?.signedError).toBe(error);
 
   await page.getByRole("button", { name: "Again" }).click();
+  await expect(corrected).toHaveCount(0);
   await expect(
     scale.getByRole("button", { name: "Gray step 1" }),
   ).toBeEnabled();
@@ -161,6 +178,24 @@ test("matches the nearest neutral using the keyboard and persists signed bias", 
   await expect(
     page.getByText(`Mean absolute error: ${Math.abs(error).toFixed(1)} steps`),
   ).toBeVisible();
+  const freshTarget = await swatchLightness(page.locator(".value-target rect"));
+  const freshClosest = steps.reduce(
+    (best, step, index) =>
+      Math.abs(step - freshTarget) < Math.abs(steps[best] - freshTarget)
+        ? index
+        : best,
+    0,
+  );
+  await scale
+    .getByRole("button", { name: `Gray step ${freshClosest + 1}`, exact: true })
+    .click();
+  await expect(page.getByTestId("value-feedback")).toContainText("Score 100.0");
+  await expect(corrected).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to List" }).click();
+  await expect(page.locator("html")).not.toHaveCSS(
+    "background-color",
+    background,
+  );
 });
 
 test.describe("touch ordering", () => {

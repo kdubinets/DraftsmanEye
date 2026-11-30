@@ -1,8 +1,22 @@
 /** Reference colors and gamut-mapping checks for OKLab lightness. */
 import { describe, expect, it } from "vitest";
-import { neutralSrgb, oklchToSrgb, srgbLightness, type Srgb } from "./oklab";
+import {
+  neutralSrgb,
+  oklchToSrgb,
+  srgbLightness,
+  srgbWithLightness,
+  type Srgb,
+} from "./oklab";
 
 describe("OKLab lightness", () => {
+  it("recolors the displayed hue at lighter and darker gray steps", () => {
+    const hue = (29.234 * Math.PI) / 180;
+    for (const lightness of [0.22, 0.86]) {
+      const color = srgbWithLightness([255, 0, 0], lightness);
+      expect(color).toEqual(oklchToSrgb(lightness, 0.257683, hue));
+      expect(Math.abs(srgbLightness(color) - lightness)).toBeLessThan(0.003);
+    }
+  });
   it.each<[Srgb, number]>([
     [[0, 0, 0], 0],
     [[255, 255, 255], 1],

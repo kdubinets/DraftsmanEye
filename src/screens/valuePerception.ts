@@ -1,6 +1,6 @@
 /** Patch selection, immediate feedback, and repetition for Value Perception. */
 import type { AppState, ListFilterState } from "../app/state";
-import type { Srgb } from "../geometry/oklab";
+import { srgbWithLightness, type Srgb } from "../geometry/oklab";
 import {
   getAutoExercise,
   type ValueExerciseDefinition,
@@ -90,6 +90,7 @@ export function mountValuePerceptionScreen(
       ),
   );
   const field = h("div", { class: "value-field" });
+  const matchingTargets = h("div", { class: "value-choices" });
   const feedback = h("p", {
     class: "feedback-banner",
     dataset: { testid: "value-feedback" },
@@ -112,8 +113,10 @@ export function mountValuePerceptionScreen(
   renderTrial();
   renderStatistics(getStoredProgress());
   root.append(pageShell(exerciseHeader(exercise, source), stage));
+  document.documentElement.classList.add("value-page");
 
   return () => {
+    document.documentElement.classList.remove("value-page");
     clearCountdown();
     stopActiveTimer();
   };
@@ -162,12 +165,10 @@ export function mountValuePerceptionScreen(
     );
     field.replaceChildren();
     if (trial.kind === "matching") {
-      field.append(
-        h("div", { class: "value-target" }, [
-          swatch(trial.target.rgb),
-          h("span", {}, ["Target"]),
-        ]),
+      matchingTargets.replaceChildren(
+        labeledSwatch(trial.target.rgb, "Target"),
       );
+      field.append(matchingTargets);
     }
     field.append(row);
   }
@@ -202,7 +203,14 @@ export function mountValuePerceptionScreen(
         result.correct,
         index === result.correct ? "Match · Your pick" : "Match",
       );
-      if (index !== result.correct) annotateChoice(index, "Your pick");
+      if (index !== result.correct) {
+        annotateChoice(index, "Your pick");
+        const color = srgbWithLightness(
+          trial.target.rgb,
+          VALUE_GRAY_STEPS[index].lightness,
+        );
+        matchingTargets.append(labeledSwatch(color, "Your choice in color"));
+      }
       const direction = stepDirection(result.errorSteps);
       const error = `${formatSignedValue(result.errorSteps)} steps${direction ? ` (${direction})` : ""}`;
       finish(
@@ -379,6 +387,13 @@ export function mountValuePerceptionScreen(
     timer = animation = undefined;
     pause.classList.remove("is-running");
   }
+}
+
+function labeledSwatch(rgb: Srgb, label: string): HTMLElement {
+  return h("div", { class: "value-target" }, [
+    swatch(rgb),
+    h("span", {}, [label]),
+  ]);
 }
 
 function swatch([r, g, b]: Srgb): SVGSVGElement {

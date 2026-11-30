@@ -1816,6 +1816,35 @@ button {
   text-align: center;
 }
 
+.value-page {
+  --surface: #e5e5e5;
+  --surface-strong: #ededed;
+  --border: #c6c6c6;
+  --muted: #565656;
+  --accent: #444;
+  background: #e5e5e5;
+  color: #242424;
+}
+
+.value-page .exercise-header,
+.value-page .exercise-stage {
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.value-page .secondary-action {
+  background: #d7d7d7;
+  color: #242424;
+}
+
+.value-page .secondary-action:hover {
+  background: #ccc;
+}
+
+.value-page .result-stat {
+  background: var(--surface-strong);
+}
+
 .value-field {
   display: grid;
   justify-items: center;
@@ -1847,10 +1876,6 @@ button {
   gap: 0.3rem;
   text-align: center;
   font-size: 0.875rem;
-}
-
-.value-target {
-  width: min(100%, 8rem);
 }
 
 .value-choice {
