@@ -360,7 +360,7 @@ test.describe("value grouping variants", () => {
 
   for (const [slug, count, vertices, radius] of [
     ["16", 16, 4, 42],
-    ["triangles", 12, 3, 39],
+    ["triangles", 10, 3, 39],
   ] as const) {
     test(`plays the ${slug} field with room to tap`, async ({ page }) => {
       await setRepeatDelay(page, null);
