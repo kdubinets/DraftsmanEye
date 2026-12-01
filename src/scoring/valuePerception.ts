@@ -1,4 +1,5 @@
 /** Scores for comparison, matching, and lightest-to-darkest ordering. */
+import type { ValueGroupingTrial } from "../practice/valueGrouping";
 import {
   VALUE_GRAY_STEPS,
   type ValueComparisonTrial,
@@ -79,5 +80,29 @@ export function scoreValueOrdering(
     incorrectPairs,
     pairCount,
     score: (100 * (pairCount - incorrectPairs)) / pairCount,
+  };
+}
+
+export function scoreValueGrouping(
+  trial: ValueGroupingTrial,
+  selected: ReadonlySet<number>,
+) {
+  let found = 0;
+  let missed = 0;
+  let extra = 0;
+  trial.regions.forEach((region, index) => {
+    if (index === trial.reference) return;
+    if (region.matches) {
+      if (selected.has(index)) found++;
+      else missed++;
+    } else if (selected.has(index)) {
+      extra++;
+    }
+  });
+  return {
+    found,
+    missed,
+    extra,
+    score: (100 * found) / (found + missed + extra),
   };
 }

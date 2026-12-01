@@ -273,3 +273,82 @@ test("pauses and resumes automatic repetition, then supports Auto Next", async (
     (await savedProgress(page)).aggregates["value-comparison-color"]?.attempts,
   ).toBe(2);
 });
+
+test.describe("value grouping on a narrow touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 740 } });
+
+  test("selects irregular regions and reveals their grays in place", async ({
+    page,
+  }) => {
+    await setRepeatDelay(page, null);
+    await page.goto("/curriculum");
+    await page.getByRole("button", { name: /Value Perception/ }).click();
+    await page.getByRole("button", { name: "Value Grouping" }).tap();
+    const field = page.getByRole("group", { name: "Value grouping field" });
+    const polygons = field.locator("polygon");
+    const reference = field.getByRole("img", { name: "Reference region" });
+    const regions = field.getByRole("button");
+    const lightness = await swatchLightness(reference.locator("polygon"));
+    const points = await polygons.evaluateAll((elements) =>
+      elements.map((polygon) => polygon.getAttribute("points")),
+    );
+    expect(points.length).toBeGreaterThanOrEqual(6);
+    expect(points.length).toBeLessThanOrEqual(9);
+    const box = await field.boundingBox();
+    expect((box!.width * 88) / 400).toBeGreaterThanOrEqual(44);
+
+    const levels = await Promise.all(
+      Array.from({ length: points.length - 1 }, (_, index) =>
+        swatchLightness(regions.nth(index).locator("polygon")),
+      ),
+    );
+    const matches = levels.flatMap((level, index) =>
+      Math.abs(level - lightness) < 0.01 ? [index] : [],
+    );
+    const extra = levels.findIndex(
+      (level) => Math.abs(level - lightness) > 0.05,
+    );
+    await regions.nth(matches[0]).tap();
+    await expect(regions.nth(matches[0])).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await regions.nth(extra).press("Space");
+    await expect(regions.nth(extra)).toHaveAttribute("aria-pressed", "true");
+    await regions.nth(extra).press("Space");
+    await expect(regions.nth(extra)).toHaveAttribute("aria-pressed", "false");
+    await regions.nth(extra).tap();
+
+    await page.getByRole("button", { name: "Commit" }).click();
+    const feedback = page.getByTestId("value-feedback");
+    await expect(feedback).toContainText(
+      `Found 1 · Missed ${matches.length - 1} · Extra 1`,
+    );
+    await expect(regions.nth(matches[0])).toHaveAccessibleName(/Found/);
+    await expect(regions.nth(matches[1])).toHaveAccessibleName(/Missed/);
+    await expect(regions.nth(extra)).toHaveAccessibleName(/Extra/);
+    const referenceGray = await reference
+      .locator("polygon")
+      .getAttribute("fill");
+    for (const match of matches)
+      await expect(regions.nth(match).locator("polygon")).toHaveAttribute(
+        "fill",
+        referenceGray!,
+      );
+    expect(
+      await polygons.evaluateAll((elements) =>
+        elements.map((polygon) => polygon.getAttribute("points")),
+      ),
+    ).toEqual(points);
+
+    expect(
+      (await savedProgress(page)).aggregates["value-grouping"],
+    ).toMatchObject({
+      attempts: 1,
+      ema: 100 / (matches.length + 1),
+    });
+    await page.getByRole("button", { name: "Again" }).click();
+    await expect(feedback).toBeHidden();
+    await expect(regions.first()).toHaveAttribute("aria-pressed", "false");
+  });
+});

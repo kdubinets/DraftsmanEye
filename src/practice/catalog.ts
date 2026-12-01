@@ -648,6 +648,14 @@ export const EXERCISES: ExerciseDefinition[] = [
     implemented: true,
     kind: "value-perception",
   },
+  {
+    id: "value-grouping",
+    family: "Value Perception",
+    label: "Value Grouping",
+    description: "Find the shapes that share the reference region’s lightness.",
+    implemented: true,
+    kind: "value-perception",
+  },
   angleConstructExercise(
     "angle-construct-horizontal",
     "Construct - Horizontal Base",

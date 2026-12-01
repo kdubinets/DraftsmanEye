@@ -1854,6 +1854,40 @@ button {
   color: #242424;
 }
 
+.value-grouping-field {
+  display: block;
+  width: min(100%, 30rem);
+  touch-action: manipulation;
+}
+
+.value-region.is-selectable {
+  cursor: pointer;
+  outline: none;
+}
+
+.value-region:focus-visible polygon {
+  stroke: #222;
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.value-region-marker {
+  pointer-events: none;
+  user-select: none;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font: bold 20px system-ui, sans-serif;
+  fill: #222;
+  stroke: #fff;
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
+.value-grouping-commit {
+  justify-self: center;
+}
+
 .value-choices {
   display: grid;
   width: 100%;

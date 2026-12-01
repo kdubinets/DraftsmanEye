@@ -12,6 +12,10 @@ import {
   type ValueDifficulty,
 } from "../practice/valuePerception";
 import {
+  VALUE_GROUPING_SIZE,
+  type ValueGroupingTrial,
+} from "../practice/valueGrouping";
+import {
   actionButton,
   exerciseHeader,
   exerciseToolbar,
@@ -23,6 +27,7 @@ import { h, s } from "../render/h";
 import { feedbackBandClass, feedbackHueForError } from "../scoring/bands";
 import {
   scoreValueComparison,
+  scoreValueGrouping,
   scoreValueMatching,
   scoreValueOrdering,
 } from "../scoring/valuePerception";
@@ -49,6 +54,8 @@ export function mountValuePerceptionScreen(
   let trial = createValueTrial(exercise.id);
   let complete = false;
   let order: number[] = [];
+  const selectedRegions = new Set<number>();
+  let regionButtons: SVGGElement[] = [];
   let choices: {
     button: HTMLButtonElement;
     note: HTMLElement;
@@ -66,7 +73,9 @@ export function mountValuePerceptionScreen(
       ? "Select the lighter patch."
       : trial.kind === "matching"
         ? "Select the gray closest in lightness to the target."
-        : "Select all four patches from lightest to darkest. Select a ranked patch again to remove it.",
+        : trial.kind === "grouping"
+          ? "Select every region that shares the reference’s lightness, then commit."
+          : "Select all four patches from lightest to darkest. Select a ranked patch again to remove it.",
   ]);
   const pause = actionButton("Pause", togglePause);
   pause.classList.add("auto-repeat-action");
@@ -90,6 +99,8 @@ export function mountValuePerceptionScreen(
       ),
   );
   const field = h("div", { class: "value-field" });
+  const commit = actionButton("Commit", commitGrouping);
+  commit.classList.add("value-grouping-commit");
   const matchingTargets = h("div", { class: "value-choices" });
   const feedback = h("p", {
     class: "feedback-banner",
@@ -102,10 +113,11 @@ export function mountValuePerceptionScreen(
     h("summary", {}, ["Practice statistics"]),
     statsBody,
   ]);
-  stats.hidden = trial.kind === "ordering";
+  stats.hidden = trial.kind === "ordering" || trial.kind === "grouping";
   const stage = h("section", { class: "exercise-stage value-stage" }, [
     exerciseToolbar(prompt, pause, again, autoNext, back),
     field,
+    commit,
     feedback,
     summary,
     stats,
@@ -127,6 +139,11 @@ export function mountValuePerceptionScreen(
     }
     feedback.textContent = "";
     summary.replaceChildren();
+    commit.hidden = trial.kind !== "grouping";
+    if (trial.kind === "grouping") {
+      field.replaceChildren(groupingField(trial));
+      return;
+    }
     const matching = trial.kind === "matching";
     const patches =
       trial.kind === "matching" ? VALUE_GRAY_STEPS : trial.patches;
@@ -174,7 +191,7 @@ export function mountValuePerceptionScreen(
   }
 
   function select(index: number): void {
-    if (complete) return;
+    if (complete || trial.kind === "grouping") return;
     if (trial.kind === "comparison") {
       const result = scoreValueComparison(trial, index);
       annotateChoice(
@@ -266,6 +283,103 @@ export function mountValuePerceptionScreen(
     button.setAttribute("aria-label", text ? `${label}, ${text}` : label);
   }
 
+  function groupingField(grouping: ValueGroupingTrial): SVGSVGElement {
+    const size = VALUE_GROUPING_SIZE;
+    regionButtons = grouping.regions.map(({ points, center, color }, index) => {
+      const reference = index === grouping.reference;
+      const polygon = s("polygon", {
+        fill: `rgb(${color.join(", ")})`,
+        points: points.map(({ x, y }) => `${x},${y}`).join(" "),
+      });
+      const marker = s("text", {
+        x: center.x,
+        y: center.y,
+        class: "value-region-marker",
+        "aria-hidden": "true",
+      });
+      marker.textContent = reference ? "REF" : "";
+      const group = s(
+        "g",
+        {
+          class: reference ? "value-region" : "value-region is-selectable",
+          role: reference ? "img" : "button",
+          "aria-label": reference ? "Reference region" : `Region ${index + 1}`,
+          tabindex: reference ? undefined : "0",
+          "aria-pressed": reference ? undefined : "false",
+        },
+        [polygon, marker],
+      );
+      if (!reference) {
+        const toggle = () => {
+          if (complete) return;
+          if (selectedRegions.has(index)) selectedRegions.delete(index);
+          else selectedRegions.add(index);
+          const selected = selectedRegions.has(index);
+          group.setAttribute("aria-pressed", String(selected));
+          marker.textContent = selected ? "✓" : "";
+        };
+        group.addEventListener("click", toggle);
+        group.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          if (!event.repeat) toggle();
+        });
+      }
+      return group;
+    });
+    return s(
+      "svg",
+      {
+        class: "value-grouping-field",
+        viewBox: `0 0 ${size} ${size}`,
+        role: "group",
+        "aria-label": "Value grouping field",
+      },
+      regionButtons,
+    );
+  }
+
+  function commitGrouping(): void {
+    if (complete || trial.kind !== "grouping") return;
+    const result = scoreValueGrouping(trial, selectedRegions);
+    const { reference, regions } = trial;
+    regions.forEach(({ gray, matches }, index) => {
+      const group = regionButtons[index];
+      group
+        .querySelector("polygon")!
+        .setAttribute("fill", `rgb(${gray.join(", ")})`);
+      if (index === reference) return;
+      const selected = selectedRegions.has(index);
+      const label = matches
+        ? selected
+          ? "Found"
+          : "Missed"
+        : selected
+          ? "Extra"
+          : "";
+      group.querySelector("text")!.textContent = label;
+      group.setAttribute(
+        "aria-label",
+        `Region ${index + 1}${label ? `, ${label}` : ""}`,
+      );
+      group.setAttribute("aria-disabled", "true");
+      group.removeAttribute("aria-pressed");
+      group.removeAttribute("tabindex");
+      group.classList.remove("is-selectable");
+    });
+    finish(
+      result.score,
+      0,
+      `Found ${result.found} · Missed ${result.missed} · Extra ${result.extra}.`,
+      [
+        resultStat("Found", String(result.found)),
+        resultStat("Missed", String(result.missed)),
+        resultStat("Extra", String(result.extra)),
+      ],
+    );
+    commit.hidden = true;
+  }
+
   function finish(
     score: number,
     signedError: number,
@@ -299,7 +413,10 @@ export function mountValuePerceptionScreen(
     summary.hidden = !settings.showScoreBoxes;
     summary.replaceChildren(resultStat("Score", score.toFixed(1)), ...details);
     again.hidden = autoNext.hidden = false;
-    if (choices.some(({ button }) => button === document.activeElement))
+    if (
+      document.activeElement === commit ||
+      choices.some(({ button }) => button === document.activeElement)
+    )
       again.focus();
     for (const { button } of choices) {
       button.disabled = true;
@@ -353,8 +470,15 @@ export function mountValuePerceptionScreen(
     trial = createValueTrial(exercise.id);
     complete = false;
     order = [];
+    selectedRegions.clear();
     renderTrial();
-    if (restoreFocus) choices[0].button.focus();
+    if (restoreFocus) {
+      if (trial.kind === "grouping")
+        regionButtons
+          .find((button) => button.hasAttribute("tabindex"))
+          ?.focus();
+      else choices[0].button.focus();
+    }
   }
 
   function startCountdown(duration: number): void {

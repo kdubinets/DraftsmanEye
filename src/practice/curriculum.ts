@@ -150,6 +150,7 @@ export const CURRICULUM_GROUPS: CurriculumGroup[] = [
       "value-comparison-color",
       "value-matching",
       "value-ordering",
+      "value-grouping",
     ],
   },
   {

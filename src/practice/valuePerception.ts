@@ -6,11 +6,17 @@ import {
   type Srgb,
 } from "../geometry/oklab";
 
+import {
+  createValueGroupingTrial,
+  type ValueGroupingTrial,
+} from "./valueGrouping";
+
 export type ValueExerciseId =
   | "value-comparison-grayscale"
   | "value-comparison-color"
   | "value-matching"
-  | "value-ordering";
+  | "value-ordering"
+  | "value-grouping";
 
 export const VALUE_DIFFICULTIES = ["easy", "medium", "hard"] as const;
 export type ValueDifficulty = (typeof VALUE_DIFFICULTIES)[number];
@@ -52,13 +58,16 @@ export type ValueOrderingTrial = {
 export type ValueTrial =
   | ValueComparisonTrial
   | ValueMatchingTrial
-  | ValueOrderingTrial;
+  | ValueOrderingTrial
+  | ValueGroupingTrial;
 
 /** The injected random source follows the Math.random contract, [0, 1). */
 export function createValueTrial(
   exerciseId: ValueExerciseId,
   random: () => number = Math.random,
 ): ValueTrial {
+  if (exerciseId === "value-grouping") return createValueGroupingTrial(random);
+
   if (exerciseId === "value-matching") {
     // Equal exposure to each step, with jitter inside its nearest-gray interval.
     const step = Math.floor(random() * VALUE_GRAY_STEPS.length);
