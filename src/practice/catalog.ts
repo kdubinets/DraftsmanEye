@@ -656,6 +656,22 @@ export const EXERCISES: ExerciseDefinition[] = [
     implemented: true,
     kind: "value-perception",
   },
+  {
+    id: "value-grouping-16",
+    family: "Value Perception",
+    label: "Value Grouping — 16 Regions",
+    description: "Find the matching lightness across a denser field of 16 regions.",
+    implemented: true,
+    kind: "value-perception",
+  },
+  {
+    id: "value-grouping-triangles",
+    family: "Value Perception",
+    label: "Value Grouping — Triangles",
+    description: "Find the triangles that share the reference region’s lightness.",
+    implemented: true,
+    kind: "value-perception",
+  },
   angleConstructExercise(
     "angle-construct-horizontal",
     "Construct - Horizontal Base",

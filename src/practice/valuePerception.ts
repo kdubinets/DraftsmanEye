@@ -16,7 +16,9 @@ export type ValueExerciseId =
   | "value-comparison-color"
   | "value-matching"
   | "value-ordering"
-  | "value-grouping";
+  | "value-grouping"
+  | "value-grouping-16"
+  | "value-grouping-triangles";
 
 export const VALUE_DIFFICULTIES = ["easy", "medium", "hard"] as const;
 export type ValueDifficulty = (typeof VALUE_DIFFICULTIES)[number];
@@ -67,6 +69,10 @@ export function createValueTrial(
   random: () => number = Math.random,
 ): ValueTrial {
   if (exerciseId === "value-grouping") return createValueGroupingTrial(random);
+  if (exerciseId === "value-grouping-16")
+    return createValueGroupingTrial(random, "dense");
+  if (exerciseId === "value-grouping-triangles")
+    return createValueGroupingTrial(random, "triangles");
 
   if (exerciseId === "value-matching") {
     // Equal exposure to each step, with jitter inside its nearest-gray interval.

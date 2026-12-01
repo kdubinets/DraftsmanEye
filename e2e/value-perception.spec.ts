@@ -283,7 +283,9 @@ test.describe("value grouping on a narrow touch screen", () => {
     await setRepeatDelay(page, null);
     await page.goto("/curriculum");
     await page.getByRole("button", { name: /Value Perception/ }).click();
-    await page.getByRole("button", { name: "Value Grouping" }).tap();
+    await page
+      .getByRole("button", { name: "Value Grouping", exact: true })
+      .tap();
     const field = page.getByRole("group", { name: "Value grouping field" });
     const polygons = field.locator("polygon");
     const reference = field.getByRole("img", { name: "Reference region" });
@@ -351,4 +353,49 @@ test.describe("value grouping on a narrow touch screen", () => {
     await expect(feedback).toBeHidden();
     await expect(regions.first()).toHaveAttribute("aria-pressed", "false");
   });
+});
+
+test.describe("value grouping variants", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 740 } });
+
+  for (const [slug, count, vertices, radius] of [
+    ["16", 16, 4, 42],
+    ["triangles", 12, 3, 39],
+  ] as const) {
+    test(`plays the ${slug} field with room to tap`, async ({ page }) => {
+      await setRepeatDelay(page, null);
+      await page.goto(`/exercise/value-grouping-${slug}`);
+      const field = page.getByRole("group", { name: "Value grouping field" });
+      const polygons = field.locator("polygon");
+      await expect(polygons).toHaveCount(count);
+      const points = await polygons.evaluateAll((elements) =>
+        elements.map(
+          (polygon) => polygon.getAttribute("points")?.split(" ").length,
+        ),
+      );
+      expect(points.every((length) => length === vertices)).toBe(true);
+      const box = await field.boundingBox();
+      expect((box!.width * 2 * radius) / 400).toBeGreaterThanOrEqual(44);
+
+      const region = field.getByRole("button").first();
+      await region.scrollIntoViewIfNeeded();
+      const center = await region.locator("text").evaluate((marker) => {
+        const text = marker as SVGTextElement;
+        return new DOMPoint(
+          Number(text.getAttribute("x")),
+          Number(text.getAttribute("y")),
+        )
+          .matrixTransform(text.getScreenCTM()!)
+          .toJSON();
+      });
+      await page.touchscreen.tap(center.x, center.y);
+      await expect(region).toHaveAttribute("aria-pressed", "true");
+      await page.getByRole("button", { name: "Commit" }).click();
+      await expect(page.getByTestId("value-feedback")).toContainText("Missed");
+      expect(
+        (await savedProgress(page)).aggregates[`value-grouping-${slug}`]
+          ?.attempts,
+      ).toBe(1);
+    });
+  }
 });

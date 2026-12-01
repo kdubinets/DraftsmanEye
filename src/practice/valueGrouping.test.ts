@@ -4,64 +4,79 @@ import { srgbLightness } from "../geometry/oklab";
 import { createValueGroupingTrial, VALUE_GROUPING_SIZE } from "./valueGrouping";
 import { scoreValueGrouping } from "../scoring/valuePerception";
 
-it("keeps every randomized region large, covers the square, and splits the target group", () => {
-  let state = 4829;
-  const random = () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 2 ** 32;
-  };
-  const counts = new Set<number>();
-  for (let trial = 0; trial < 150; trial++) {
-    const { reference, regions } = createValueGroupingTrial(random);
-    counts.add(regions.length);
-    let area = 0;
-    const target = srgbLightness(regions[reference].color);
-    const matches = regions.filter((region) => region.matches);
-    const distractors = regions.filter((region) => !region.matches);
-    expect(matches.length).toBeGreaterThanOrEqual(3);
-    expect(matches.length).toBeLessThanOrEqual(4);
-    expect(regions[reference].matches).toBe(true);
-    for (const { points, center, color, gray, matches } of regions) {
-      for (let i = 0; i < points.length; i++) {
-        const a = points[i];
-        const b = points[(i + 1) % points.length];
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const distance =
-          (dx * (center.y - a.y) - dy * (center.x - a.x)) / Math.hypot(dx, dy);
-        expect(distance).toBeGreaterThan(44);
-        area += (a.x * b.y - b.x * a.y) / 2;
+it.each([
+  {
+    layout: "irregular",
+    sizes: [6, 7, 8, 9],
+    vertices: 4,
+    radius: 44,
+    minMatches: 3,
+  },
+  { layout: "dense", sizes: [16], vertices: 4, radius: 42, minMatches: 5 },
+  { layout: "triangles", sizes: [12], vertices: 3, radius: 39, minMatches: 3 },
+] as const)(
+  "$layout keeps the regions large, covers the square, and splits the target group",
+  ({ layout, sizes, vertices, radius, minMatches }) => {
+    let state = 4829;
+    const random = () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 2 ** 32;
+    };
+    const counts = new Set<number>();
+    for (let trial = 0; trial < 150; trial++) {
+      const { reference, regions } = createValueGroupingTrial(random, layout);
+      counts.add(regions.length);
+      let area = 0;
+      const target = srgbLightness(regions[reference].color);
+      const matches = regions.filter((region) => region.matches);
+      const distractors = regions.filter((region) => !region.matches);
+      expect(matches.length).toBeGreaterThanOrEqual(minMatches);
+      expect(matches.length).toBeLessThanOrEqual(minMatches + 1);
+      expect(regions[reference].matches).toBe(true);
+      for (const { points, center, color, gray, matches } of regions) {
+        expect(points).toHaveLength(vertices);
+        for (let i = 0; i < points.length; i++) {
+          const a = points[i];
+          const b = points[(i + 1) % points.length];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const distance =
+            (dx * (center.y - a.y) - dy * (center.x - a.x)) /
+            Math.hypot(dx, dy);
+          expect(distance).toBeGreaterThan(radius);
+          area += (a.x * b.y - b.x * a.y) / 2;
+        }
+        const gap = Math.abs(srgbLightness(color) - target);
+        if (matches) {
+          expect(gray).toEqual(regions[reference].gray);
+          expect(gap).toBeLessThan(0.005);
+        } else {
+          expect(gap).toBeGreaterThan(0.05);
+        }
       }
-      const gap = Math.abs(srgbLightness(color) - target);
-      if (matches) {
-        expect(gray).toEqual(regions[reference].gray);
-        expect(gap).toBeLessThan(0.005);
-      } else {
-        expect(gap).toBeGreaterThan(0.05);
-      }
+      expect(area).toBeCloseTo(VALUE_GROUPING_SIZE ** 2);
+      expect(
+        distractors.some(({ color }) => srgbLightness(color) > target),
+      ).toBe(true);
+      expect(
+        distractors.some(({ color }) => srgbLightness(color) < target),
+      ).toBe(true);
+      const sharedVertices = matches
+        .filter((region) => region !== regions[reference])
+        .map(
+          (region) =>
+            region.points.filter(({ x, y }) =>
+              regions[reference].points.some(
+                (point) => point.x === x && point.y === y,
+              ),
+            ).length,
+        );
+      expect(sharedVertices).toContain(2);
+      expect(sharedVertices).toContain(0);
     }
-    expect(area).toBeCloseTo(VALUE_GROUPING_SIZE ** 2);
-    expect(distractors.some(({ color }) => srgbLightness(color) > target)).toBe(
-      true,
-    );
-    expect(distractors.some(({ color }) => srgbLightness(color) < target)).toBe(
-      true,
-    );
-    const sharedVertices = matches
-      .filter((region) => region !== regions[reference])
-      .map(
-        (region) =>
-          region.points.filter(({ x, y }) =>
-            regions[reference].points.some(
-              (point) => point.x === x && point.y === y,
-            ),
-          ).length,
-      );
-    expect(sharedVertices).toContain(2);
-    expect(sharedVertices).toContain(0);
-  }
-  expect([...counts].sort()).toEqual([6, 7, 8, 9]);
-});
+    expect([...counts].sort()).toEqual(sizes);
+  },
+);
 
 it("scores found matches against all matches and extra selections", () => {
   const trial = createValueGroupingTrial(() => 0.1);

@@ -151,6 +151,8 @@ export const CURRICULUM_GROUPS: CurriculumGroup[] = [
       "value-matching",
       "value-ordering",
       "value-grouping",
+      "value-grouping-16",
+      "value-grouping-triangles",
     ],
   },
   {

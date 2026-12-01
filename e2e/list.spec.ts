@@ -213,11 +213,11 @@ test("home page lists drills and switches to curriculum presentation", async ({
       exact: true,
     }),
   ).toBeVisible();
-  await expect(page.getByText("New")).toHaveCount(119);
+  await expect(page.getByText("New")).toHaveCount(121);
   await expect(page.getByRole("button", { name: "Coming soon" })).toHaveCount(
     0,
   );
-  await expect(page.getByRole("button", { name: "Practice" })).toHaveCount(119);
+  await expect(page.getByRole("button", { name: "Practice" })).toHaveCount(121);
   await expect(
     page
       .getByRole("article")
@@ -274,7 +274,7 @@ test("home page groups drills and filters by family", async ({ page }) => {
     page.getByRole("heading", { level: 3, name: "Line Through Two Points" }),
   ).toBeHidden();
 
-  await page.getByRole("button", { name: "All 119" }).click();
+  await page.getByRole("button", { name: "All 121" }).click();
   await expect(familyHeadings).toHaveCount(12);
 });
 
